@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "482881898479",
+    "project_id": "chatterbox-f27da",
+    "storage_bucket": "chatterbox-f27da.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:482881898479:android:85a81e61ee7c071dd0181a",
+        "android_client_info": {
+          "package_name": "com.example.chatterbox_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBFABg1Wx0QWNdfsQi4eOgl3IbJ9oWIClQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
