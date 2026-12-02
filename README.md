@@ -1,17 +1,37 @@
-# chatterbox_app
+# ChatterBox
 
-A new Flutter project.
+ChatterBox is a Flutter group and one-to-one chat app backed by Firebase
+Authentication and Cloud Firestore.
 
-## Getting Started
+## Features
 
-This project is a starting point for a Flutter application.
+- Email/password registration and login with Firestore user profiles
+- Searchable user directory and deterministic one-to-one conversations
+- Group creation, member management, admin permissions, and system messages
+- Realtime chat and message updates, unread counts, and read receipts
+- Message history pagination and responsive loading/error/empty states
+- Provider-based state management and Firestore security rules
 
-A few resources to get you started if this is your first Flutter project:
+## Run locally
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+1. Enable **Email/Password** sign-in in Firebase Authentication.
+2. Ensure the FlutterFire configuration is generated for the platforms you
+   intend to run.
+3. Install dependencies and launch the app:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+   ```sh
+   flutter pub get
+   flutter run
+   ```
+
+4. Deploy the Firestore rules and chat-list index after selecting the Firebase
+   project in the Firebase CLI:
+
+   ```sh
+   firebase use <project-id>
+   firebase deploy --only firestore
+   ```
+
+The app stores user profiles in `users/{uid}`, chat room summaries in `chats`,
+and messages in each room's `messages` subcollection. Rules restrict chat and
+message access to current participants.

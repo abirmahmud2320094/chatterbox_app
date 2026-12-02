@@ -1,0 +1,249 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function validUserProfile(userId) {
+      return request.resource.data.keys().hasOnly([
+          'uid', 'name', 'nameLower', 'email', 'createdAt',
+          'updatedAt', 'lastSeenAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 50
+        && request.resource.data.nameLower is string
+        && request.resource.data.nameLower.size() > 0
+        && request.resource.data.nameLower.size() <= 50
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.updatedAt == request.time
+        && (
+          !('lastSeenAt' in request.resource.data)
+          || request.resource.data.lastSeenAt == request.time
+        );
+    }
+
+    function chatPath(chatId) {
+      return /databases/$(database)/documents/chats/$(chatId);
+    }
+
+    function messagePath(chatId, messageId) {
+      return /databases/$(database)/documents/chats/$(chatId)/messages/$(messageId);
+    }
+
+    function isMember(chatId) {
+      return signedIn()
+        && request.auth.uid in get(chatPath(chatId)).data.participants;
+    }
+
+    function validParticipantMaps(data) {
+      return data.participants is list
+        && data.participantNames is map
+        && data.participantNames.keys().size() == data.participants.size()
+        && data.participantNames.keys().hasAll(data.participants)
+        && data.participantNames.keys().hasOnly(data.participants)
+        && data.unreadCounts is map
+        && data.unreadCounts.keys().size() == data.participants.size()
+        && data.unreadCounts.keys().hasAll(data.participants)
+        && data.unreadCounts.keys().hasOnly(data.participants);
+    }
+
+    function validNewChat(chatId) {
+      let data = request.resource.data;
+      return signedIn()
+        && data.keys().hasAll([
+          'type', 'participants', 'participantNames', 'adminIds',
+          'createdBy', 'createdAt', 'lastMessage', 'lastMessageAt',
+          'lastSenderId', 'lastMessageId', 'unreadCounts', 'readOnly'
+        ])
+        && data.keys().hasOnly([
+          'type', 'participants', 'participantNames', 'adminIds',
+          'groupName', 'createdBy', 'createdAt', 'lastMessage',
+          'lastMessageAt', 'lastSenderId', 'lastMessageId',
+          'unreadCounts', 'readOnly'
+        ])
+        && data.createdBy == request.auth.uid
+        && data.createdAt == request.time
+        && data.lastMessageAt == request.time
+        && data.lastMessage is string
+        && data.lastSenderId is string
+        && data.lastMessageId is string
+        && data.adminIds is list
+        && data.readOnly == false
+        && validParticipantMaps(data)
+        && (
+          (
+            data.type == 'direct'
+            && data.participants.size() == 2
+            && data.participants[0] < data.participants[1]
+            && data.participants[0] != data.participants[1]
+            && chatId == data.participants[0] + '_' + data.participants[1]
+            && data.adminIds.size() == 0
+            && !('groupName' in data)
+          )
+          ||
+          (
+            data.type == 'group'
+            && data.participants.size() >= 3
+            && request.auth.uid in data.participants
+            && data.adminIds.size() == 1
+            && data.adminIds[0] == request.auth.uid
+            && data.groupName is string
+            && data.groupName.size() > 0
+            && data.groupName.size() <= 50
+          )
+        );
+    }
+
+    function messageMatchesSummary(chatId) {
+      let message = getAfter(messagePath(
+        chatId,
+        request.resource.data.lastMessageId
+      )).data;
+      return request.resource.data.lastMessageId is string
+        && request.resource.data.lastMessageAt == request.time
+        && request.resource.data.lastSenderId == request.auth.uid
+        && request.resource.data.lastMessage == message.text
+        && message.senderId == request.auth.uid
+        && message.timestamp == request.time
+        && message.kind in ['text', 'system'];
+    }
+
+    function validMessageSummary(chatId) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'lastMessage', 'lastMessageAt', 'lastSenderId',
+          'lastMessageId', 'unreadCounts'
+        ])
+        && messageMatchesSummary(chatId)
+        && getAfter(messagePath(
+          chatId,
+          request.resource.data.lastMessageId
+        )).data.kind == 'text'
+        && request.resource.data.unreadCounts.diff(resource.data.unreadCounts)
+          .affectedKeys().hasOnly(resource.data.participants)
+        && request.resource.data.unreadCounts.get(request.auth.uid, -1) == 0
+        && validParticipantMaps(request.resource.data);
+    }
+
+    function validReadReceipt() {
+      return request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(['unreadCounts'])
+        && request.resource.data.unreadCounts is map
+        && request.resource.data.unreadCounts.diff(resource.data.unreadCounts)
+          .affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.unreadCounts.get(request.auth.uid, -1) == 0;
+    }
+
+    function validGroupState(data) {
+      return data.type == 'group'
+        && data.groupName is string
+        && data.groupName.size() > 0
+        && data.groupName.size() <= 50
+        && data.adminIds is list
+        && data.adminIds.hasOnly(data.participants)
+        && (
+          (data.participants.size() == 0
+            && data.adminIds.size() == 0
+            && data.readOnly == true)
+          ||
+          (data.participants.size() > 0
+            && data.adminIds.size() > 0
+            && data.readOnly == false)
+        )
+        && validParticipantMaps(data);
+    }
+
+    function validGroupChange(chatId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let oldParticipants = resource.data.participants;
+      let newParticipants = request.resource.data.participants;
+      let leaving = request.auth.uid in oldParticipants
+        && !(request.auth.uid in newParticipants)
+        && oldParticipants.size() == newParticipants.size() + 1
+        && oldParticipants.hasAll(newParticipants)
+        && request.resource.data.groupName == resource.data.groupName
+        && changed.hasOnly([
+          'participants', 'participantNames', 'adminIds', 'readOnly',
+          'unreadCounts', 'lastMessage', 'lastMessageAt',
+          'lastSenderId', 'lastMessageId'
+        ]);
+      let adminChange = request.auth.uid in resource.data.adminIds
+        && request.auth.uid in newParticipants
+        && changed.hasAny([
+          'participants', 'participantNames', 'adminIds', 'groupName'
+        ])
+        && changed.hasOnly([
+          'participants', 'participantNames', 'adminIds', 'groupName',
+          'readOnly', 'unreadCounts', 'lastMessage', 'lastMessageAt',
+          'lastSenderId', 'lastMessageId'
+        ]);
+      return resource.data.type == 'group'
+        && (leaving || adminChange)
+        && validGroupState(request.resource.data)
+        && messageMatchesSummary(chatId)
+        && getAfter(messagePath(
+          chatId,
+          request.resource.data.lastMessageId
+        )).data.kind == 'system';
+    }
+
+    match /users/{userId} {
+      allow get, list: if signedIn();
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && validUserProfile(userId)
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdAt == request.time;
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && validUserProfile(userId)
+        && (
+          request.resource.data.createdAt == resource.data.createdAt
+          || (
+            !('createdAt' in resource.data)
+            && request.resource.data.createdAt == request.time
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /chats/{chatId} {
+      allow get, list: if signedIn()
+        && request.auth.uid in resource.data.participants;
+      allow create: if validNewChat(chatId);
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.participants
+        && (
+          validReadReceipt()
+          || validMessageSummary(chatId)
+          || validGroupChange(chatId)
+        );
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get, list: if isMember(chatId);
+        allow create: if isMember(chatId)
+          && get(chatPath(chatId)).data.readOnly != true
+          && request.resource.data.keys().hasOnly([
+            'senderId', 'senderName', 'text', 'kind', 'timestamp'
+          ])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderName is string
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 4000
+          && request.resource.data.kind in ['text', 'system']
+          && request.resource.data.timestamp == request.time
+          && getAfter(chatPath(chatId)).data.lastMessageId == messageId
+          && getAfter(chatPath(chatId)).data.lastMessage
+            == request.resource.data.text
+          && getAfter(chatPath(chatId)).data.lastSenderId == request.auth.uid
+          && getAfter(chatPath(chatId)).data.lastMessageAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

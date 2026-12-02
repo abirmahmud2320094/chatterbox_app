@@ -17,19 +17,13 @@ import 'package:flutter/foundation.dart'
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
-      throw UnsupportedError(
-        'DefaultFirebaseOptions have not been configured for web - '
-        'you can reconfigure this by running the FlutterFire CLI again.',
-      );
+      return web;
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
         return android;
       case TargetPlatform.iOS:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for ios - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return ios;
       case TargetPlatform.macOS:
         throw UnsupportedError(
           'DefaultFirebaseOptions have not been configured for macos - '
@@ -58,5 +52,23 @@ class DefaultFirebaseOptions {
     messagingSenderId: '482881898479',
     projectId: 'chatterbox-f27da',
     storageBucket: 'chatterbox-f27da.firebasestorage.app',
+  );
+  static const FirebaseOptions web = FirebaseOptions(
+    apiKey: 'AIzaSyBdoshs9ovw9hJFWTVc1Zk7bTYj2NNaNyM',
+    appId: '1:482881898479:web:abff47d4af7ad339d0181a',
+    messagingSenderId: '482881898479',
+    projectId: 'chatterbox-f27da',
+    authDomain: 'chatterbox-f27da.firebaseapp.com',
+    storageBucket: 'chatterbox-f27da.firebasestorage.app',
+    measurementId: 'G-V0V6C7E1CJ',
+  );
+
+  static const FirebaseOptions ios = FirebaseOptions(
+    apiKey: 'AIzaSyDtj7Bxx7el5XWCAskoVixxqbC-NmAkbLg',
+    appId: '1:482881898479:ios:17b74e47c0723a10d0181a',
+    messagingSenderId: '482881898479',
+    projectId: 'chatterbox-f27da',
+    storageBucket: 'chatterbox-f27da.firebasestorage.app',
+    iosBundleId: 'com.example.chatterboxApp',
   );
 }
